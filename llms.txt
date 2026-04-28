@@ -1,0 +1,234 @@
+# llms.txt
+
+## Projeto
+
+Nome: atp-vcb-optimizer
+
+Objetivo: desenvolver um software em Python para automatizar o ajuste de parâmetros de modelos ATP/ATPDraw de disjuntores a vácuo, VCB, em simulações de TRV, Transient Recovery Voltage, RRRV, Rate of Rise of Recovery Voltage, e re-ignição.
+
+O software deve ler um arquivo ATP real, modificar parâmetros nos blocos USE/DATA, executar simulações ATP, comparar os resultados simulados com dados experimentais e otimizar os parâmetros usando computação evolucionária.
+
+---
+
+## Contexto técnico
+
+Existe um modelo ATPDraw implementado com três modelos MODELS, um por fase:
+
+- MODEL VCB_Rr
+- MODEL VCB_Rs
+- MODEL VCB_Rt
+
+E três instâncias de uso:
+
+- USE VCB_RR AS DEFAULT
+- USE VCB_RS AS DEFAULT
+- USE VCB_RT AS DEFAULT
+
+Os parâmetros efetivos da simulação estão nos blocos DATA dentro dos blocos USE.
+
+O software deve alterar os valores após o operador := nesses blocos.
+
+Exemplo:
+
+DATA
+  RRDS_Ar:=     0.42
+
+Deve poder ser alterado para:
+
+DATA
+  RRDS_Ar:=     0.58
+
+Preservando o restante do arquivo ATP.
+
+---
+
+## Arquivo ATP base
+
+O arquivo ATP real deve ser salvo em:
+
+examples/vcb_model_base.atp
+
+O software nunca deve sobrescrever esse arquivo original.
+
+Cada simulação deve criar uma cópia modificada em:
+
+runs/run_000001/model.atp
+runs/run_000002/model.atp
+...
+
+---
+
+## Parâmetros principais
+
+Parâmetros por fase:
+
+Fase R:
+
+- T_OPENr
+- RRDS_Ar
+- RRDS_Br
+- I_CHOPr
+- DIDT_CRITr
+- RCLOSEDr
+- ROPENr
+- RARCr
+- LCLOSEDr
+- LOPENr
+- LARCr
+- CCLOSEDr
+- COPENr
+- CARCr
+
+Fase S:
+
+- T_OPENs
+- RRDS_As
+- RRDS_Bs
+- I_CHOPs
+- DIDT_CRITs
+- RCLOSEDs
+- ROPENs
+- RARCs
+- LCLOSEDs
+- LOPENs
+- LARCs
+- CCLOSEDs
+- COPENs
+- CARCs
+
+Fase T:
+
+- T_OPENt
+- RRDS_At
+- RRDS_Bt
+- I_CHOPt
+- DIDT_CRITt
+- RCLOSEDt
+- ROPENt
+- RARCt
+- LCLOSEDt
+- LOPENt
+- LARCt
+- CCLOSEDt
+- COPENt
+- CARCt
+
+---
+
+## Primeira estratégia de otimização
+
+Na primeira versão, otimizar apenas:
+
+- T_OPENr
+- T_OPENs
+- T_OPENt
+- RRDS_A_all_phases
+- RRDS_B_all_phases
+- I_CHOP_all_phases
+- DIDT_CRIT_all_phases
+- COPEN_all_phases
+- CARC_all_phases
+
+Isso gera nove variáveis de otimização, um tamanho razoável para Differential Evolution.
+
+---
+
+## Pontos críticos detectados no modelo
+
+1. Possível inconsistência entre nomes MODEL e USE:
+
+O arquivo define:
+
+- MODEL VCB_Rr
+- MODEL VCB_Rs
+- MODEL VCB_Rt
+
+Mas usa:
+
+- USE VCB_RR AS DEFAULT
+- USE VCB_RS AS DEFAULT
+- USE VCB_RT AS DEFAULT
+
+O software deve detectar e reportar essa inconsistência.
+
+2. Possível problema na lógica de cruzamento por zero:
+
+No modelo, I_PREV é atualizado antes da detecção de cruzamento por zero. Isso pode impedir a detecção correta da inversão de sinal da corrente.
+
+O software deve implementar um comando opcional:
+
+atp-vcb-optimizer patch-zero-crossing
+
+Esse comando não deve ser aplicado automaticamente durante a otimização.
+
+---
+
+## Stack recomendada
+
+Python 3.11 ou superior.
+
+Bibliotecas:
+
+- numpy
+- scipy
+- pandas
+- pyyaml
+- pydantic
+- typer
+- rich
+- matplotlib
+
+Ferramentas de desenvolvimento:
+
+- pytest
+- ruff
+- mypy
+
+---
+
+## CLI esperada
+
+Comandos principais:
+
+atp-vcb-optimizer --help
+
+atp-vcb-optimizer inspect-model --config configs/example_config.yaml
+
+atp-vcb-optimizer list-parameters --config configs/example_config.yaml
+
+atp-vcb-optimizer run-once --config configs/example_config.yaml
+
+atp-vcb-optimizer optimize --config configs/example_config.yaml
+
+atp-vcb-optimizer patch-zero-crossing --input examples/vcb_model_base.atp --output examples/vcb_model_patched.atp
+
+atp-vcb-optimizer report --results results/best_result.json
+
+---
+
+## Saídas esperadas
+
+Ao final de uma otimização, gerar:
+
+results/optimization_history.csv
+results/best_parameters.yaml
+results/best_result.json
+results/comparison_trv.png
+results/comparison_rrrv.png
+results/report.md
+
+---
+
+## Critério mínimo de aceite
+
+O projeto será considerado funcional quando:
+
+1. Instalar com pip install -e .
+2. A CLI responder com atp-vcb-optimizer --help.
+3. O parser conseguir listar parâmetros dos blocos USE.
+4. O patcher alterar valores em DATA sem corromper o arquivo ATP.
+5. O pipeline funcionar com MockATPExecutor.
+6. A função objetivo comparar dados simulados e experimentais.
+7. A otimização executar com scipy.optimize.differential_evolution.
+8. O histórico, os gráficos e o relatório forem gerados.
+9. Existirem testes unitários para parser, patcher, métricas e função objetivo.
